@@ -1,7 +1,7 @@
 import mkdirp from 'mkdirp-classic';
 import path from 'path';
 import check from './lib/check.ts';
-import moveInto, { remove } from './lib/moveInto.ts';
+import moveInto, { remove } from './lib/move-into.ts';
 import { stagingPath } from './lib/staging.ts';
 import step from './lib/step.ts';
 import type { StagedCacheCallback, StagedCacheSteps } from './types.ts';

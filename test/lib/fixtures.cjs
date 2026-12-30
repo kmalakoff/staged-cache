@@ -11,21 +11,34 @@ function sha(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
 }
 
-// A file job: build writes the file after a delay, as a download would.
-function fileSteps(counter, delay) {
+// Holds each caller until `parties` callers have arrived, then releases them all together.
+function barrier(parties) {
+  var waiting = [];
+  return function (release) {
+    waiting.push(release);
+    if (waiting.length < parties) return;
+    var all = waiting;
+    waiting = [];
+    for (var i = 0; i < all.length; i++) all[i]();
+  };
+}
+
+// A file job: build writes the file once `gate` (a barrier) lets it, so callers sharing a gate build at the same time.
+function fileSteps(counter, gate) {
   return {
     verify: verifySha256(sha(CONTENT)),
     build: function (staging, cb) {
       counter.builds++;
-      setTimeout(function () {
+      function write() {
         fs.writeFile(staging, CONTENT, cb);
-      }, delay || 0);
+      }
+      gate ? gate(write) : write();
     },
   };
 }
 
 // A folder job: build writes several files; verify checks each file's hash, as a corpus or checkout check would.
-function folderSteps(counter, delay) {
+function folderSteps(counter, gate) {
   var names = Object.keys(FOLDER_FILES);
   return {
     verify: function (dir, cb) {
@@ -46,7 +59,7 @@ function folderSteps(counter, delay) {
         if (err) return cb(err);
         var i = 0;
         (function next() {
-          if (i >= names.length) return setTimeout(cb, delay || 0);
+          if (i >= names.length) return gate ? gate(cb) : cb();
           var name = names[i++];
           fs.writeFile(path.join(staging, name), FOLDER_FILES[name], function (err) {
             err ? cb(err) : next();
@@ -57,4 +70,4 @@ function folderSteps(counter, delay) {
   };
 }
 
-module.exports = { CONTENT: CONTENT, FOLDER_FILES: FOLDER_FILES, sha: sha, fileSteps: fileSteps, folderSteps: folderSteps };
+module.exports = { barrier: barrier, CONTENT: CONTENT, FOLDER_FILES: FOLDER_FILES, sha: sha, fileSteps: fileSteps, folderSteps: folderSteps };

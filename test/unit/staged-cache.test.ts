@@ -2,10 +2,12 @@ import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import { stagedCache, verifySha256 } from 'staged-cache';
-import { CONTENT, FOLDER_FILES, fileSteps, folderSteps, sha } from '../lib/fixtures.cjs';
-import { holdNoShare, settle } from '../lib/handles.ts';
+import { barrier, CONTENT, FOLDER_FILES, fileSteps, folderSteps, sha } from '../lib/fixtures.cjs';
+import { readOrGone } from '../lib/handles.ts';
+import { holdNoShare } from '../lib/hold-no-share.ts';
 import createScratch, { leftovers, readFolder } from '../lib/scratch.ts';
 import { captureStaging, labelOf } from '../lib/staging.ts';
+import waitFor from '../lib/wait-for.ts';
 
 const scratch = createScratch('stagedCache');
 
@@ -209,8 +211,9 @@ describe('stagedCache', () => {
       } else if (stale) fs.writeFileSync(dest, 'truncated');
       const errors: string[] = [];
       let pending = 4;
+      const gate = barrier(4); // every caller builds, and none finishes until all four are building
       for (let i = 0; i < 4; i++) {
-        stagedCache(dest, kind === 'folder' ? folderSteps(counter, 20) : fileSteps(counter, 20), (err) => {
+        stagedCache(dest, kind === 'folder' ? folderSteps(counter, gate) : fileSteps(counter, gate), (err) => {
           if (err) errors.push(`${(err as NodeJS.ErrnoException).code || ''} ${err.message}`);
           if (--pending) return;
           try {
@@ -389,16 +392,21 @@ describe('stagedCache', () => {
     stagedCache(dest, fileSteps({ builds: 0 }), (err) => {
       fs.closeSync(fd);
       // Windows may leave a failed-over file delete-pending: it is gone once the handle closes
-      settle(dest, (left) => {
-        try {
-          if (err) assert.ok(left === 'truncated' || left === '(gone)', left);
-          else assert.equal(left, CONTENT);
-          assert.deepEqual(leftovers(dest), []);
-          done();
-        } catch (e) {
-          done(e as Error);
+      waitFor(
+        `${dest} to be readable or gone`,
+        () => readOrGone(dest),
+        (waitErr, left) => {
+          if (waitErr) return done(waitErr);
+          try {
+            if (err) assert.ok(left === 'truncated' || left === '(gone)', left);
+            else assert.equal(left, CONTENT);
+            assert.deepEqual(leftovers(dest), []);
+            done();
+          } catch (e) {
+            done(e as Error);
+          }
         }
-      });
+      );
     });
   });
 
@@ -408,16 +416,21 @@ describe('stagedCache', () => {
     holdNoShare(dest, (holder) => {
       stagedCache(dest, fileSteps({ builds: 0 }), (err) => {
         holder.on('exit', () => {
-          settle(dest, (left) => {
-            try {
-              assert.ok(err);
-              assert.ok(left === 'truncated' || left === '(gone)', left);
-              assert.deepEqual(leftovers(dest), []);
-              done();
-            } catch (e) {
-              done(e as Error);
+          waitFor(
+            `${dest} to be readable or gone`,
+            () => readOrGone(dest),
+            (waitErr, left) => {
+              if (waitErr) return done(waitErr);
+              try {
+                assert.ok(err);
+                assert.ok(left === 'truncated' || left === '(gone)', left);
+                assert.deepEqual(leftovers(dest), []);
+                done();
+              } catch (e) {
+                done(e as Error);
+              }
             }
-          });
+          );
         });
         holder.kill();
       });

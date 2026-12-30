@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { renameInto } from 'staged-cache';
 import { CONTENT } from '../lib/fixtures.cjs';
-import { holdNoShare } from '../lib/handles.ts';
+import { holdNoShare } from '../lib/hold-no-share.ts';
 import createScratch, { leftovers } from '../lib/scratch.ts';
 
 const scratch = createScratch('renameInto');

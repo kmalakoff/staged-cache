@@ -1,5 +1,5 @@
-export { default as renameInto } from './renameInto.ts';
-export { default as stagedCache } from './stagedCache.ts';
-export { default as staleStaging } from './staleStaging.ts';
+export { default as renameInto } from './rename-into.ts';
+export { default as stagedCache } from './staged-cache.ts';
+export { default as staleStaging } from './stale-staging.ts';
 export type { Build, Callback, StagedCacheCallback, StagedCacheSteps, StaleStagingCallback, Verify, VerifyCallback } from './types.ts';
-export { default as verifySha256 } from './verifySha256.ts';
+export { default as verifySha256 } from './verify-sha256.ts';
